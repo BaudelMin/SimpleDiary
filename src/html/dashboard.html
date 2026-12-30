@@ -1,201 +1,262 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>Dashboard - Mindful Journal</title>
+    <link rel="stylesheet" href="../css/theme.css">
     <link rel="stylesheet" href="../css/dashboard.css">
+    <script src="../js/ui.js"></script>
 </head>
 <body>
-    <div class="sidebar">
-        <div class="sidebar-item active" data-page="view">
-            <span>📖 View Page</span>
-        </div>
-        <div class="sidebar-item" data-page="edit">
-            <span>✏️ New Page</span>
-        </div>
-        <div class="sidebar-item" data-page="settings">
-            <span>⚙️ Settings</span>
-        </div>
-        <div class="sidebar-item">
-            <span>👤 Profile</span>
-        </div>
-        <div class="sidebar-item log-out">
-            <span>🚪 Log Out</span>
-        </div>
-    </div>
+    <!-- ================= Sidebar ================= -->
+    <nav class="sidebar" aria-label="Main">
+        <div class="brand"><span class="brand-mark"></span><span class="label">Mindful Journal</span></div>
 
-    <div class="main-content">
-        <div class="welcome-header">
-            <h1>Welcome back, <span class="username">Journal Keeper</span>!</h1>
+        <button class="btn btn-block new-page-btn" data-view="edit" title="New page (Ctrl+N)">
+            <span aria-hidden="true">＋</span><span class="label">New page</span>
+        </button>
+
+        <div class="nav-list">
+            <button class="nav-item active" data-view="view" title="Journal">
+                <span class="nav-icon" aria-hidden="true">📖</span><span class="label">Journal</span>
+            </button>
+            <button class="nav-item" data-view="profile" title="Profile">
+                <span class="nav-icon" aria-hidden="true">👤</span><span class="label">Profile</span>
+            </button>
+            <button class="nav-item" data-view="settings" title="Settings">
+                <span class="nav-icon" aria-hidden="true">⚙️</span><span class="label">Settings</span>
+            </button>
         </div>
 
-        <div class="view-page-content" id="viewPageContent">
-            <div class="page-navigation">
-                <button class="btn nav-btn" id="prevPage">← Previous</button>
-                <div class="page-controls">
-                    <select id="pageSelect" class="page-select"></select>
-                    <button class="btn edit-btn" id="editCurrentPage">✏️ Edit</button>
+        <div class="sidebar-footer">
+            <button class="user-chip" data-view="profile" title="Your profile">
+                <span class="avatar" id="sidebarAvatar"></span>
+                <span class="label user-name username"></span>
+            </button>
+            <div class="sidebar-actions">
+                <button class="icon-btn" data-theme-toggle></button>
+                <button class="icon-btn log-out" title="Log out" aria-label="Log out">🚪</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <header class="welcome-header">
+            <div>
+                <p class="muted today" id="todayLabel"></p>
+                <h1><span id="greeting">Welcome back</span>, <span class="username"></span></h1>
+            </div>
+            <div class="header-stats" id="headerStats"></div>
+        </header>
+
+        <!-- ================= Journal (view pages) ================= -->
+        <section class="view journal-view" id="viewPageContent" aria-label="Journal">
+            <aside class="page-list-panel" id="pageListPanel">
+                <div class="page-search">
+                    <input type="search" class="input" id="pageSearch" placeholder="Search pages…  ( / )" aria-label="Search pages">
                 </div>
-                <button class="btn nav-btn" id="nextPage">Next →</button>
-            </div>
-            <div class="page-content" id="currentPage">
-                <!-- Page content will be dynamically loaded here -->
-            </div>
-        </div>
+                <ul class="page-list" id="pageList" aria-label="Your pages"></ul>
+            </aside>
 
-        <div class="edit-page-content hidden" id="editPageContent">
-            <div class="edit-form">
-                <input type="text" id="pageTitle" 
-                    placeholder="Enter page title" 
-                    class="page-title-input"
-                    maxlength="255">
-                <div class="paragraph-container">
-                    <div class="paragraph-section">
-                        <input type="text" class="subtitle-input" 
-                            placeholder="Subtitle (optional)" 
-                            maxlength="255">
-                        <textarea class="paragraph-input" 
-                            placeholder="Enter paragraph content" 
-                            maxlength="800"></textarea>
-                        <input hidden class="position-input-1" min="1" max="4" value="1">
+            <div class="reader">
+                <div class="reader-toolbar">
+                    <div class="toolbar-group">
+                        <button class="icon-btn" id="togglePageList" title="Show or hide page list" aria-label="Show or hide page list">☰</button>
+                        <button class="icon-btn" id="prevPage" title="Previous page (←)" aria-label="Previous page">←</button>
+                        <span class="page-indicator" id="pageIndicator"></span>
+                        <button class="icon-btn" id="nextPage" title="Next page (→)" aria-label="Next page">→</button>
+                    </div>
+                    <div class="toolbar-group">
+                        <button class="btn btn-subtle btn-sm" id="editCurrentPage">✏️ Edit</button>
+                        <button class="btn btn-subtle btn-sm" id="deleteCurrentPage">🗑 Delete</button>
                     </div>
                 </div>
-                <button class="btn add-new-paragraph-btn" id="addNewParagraph">+ Add New Paragraph</button>
-                <button class="btn save-page-btn">Save Page</button>
-            </div>
-        </div>
 
-        <!-- Edit Page Modal -->
-        <div id="editModal" class="modal hidden">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2>Edit Page</h2>
-                    <span class="close-modal">&times;</span>
+                <article class="paper" id="currentPage" aria-live="polite"></article>
+                <p class="paper-footer muted" id="paperFooter"></p>
+            </div>
+        </section>
+
+        <!-- ================= New page editor ================= -->
+        <section class="view hidden" id="editPageContent" aria-label="New page">
+            <div class="editor">
+                <div class="editor-head">
+                    <h2>New page</h2>
+                    <span class="draft-status muted" id="draftStatus"></span>
                 </div>
-                <div class="modal-body">
-                    <input type="text" id="editPageTitle" 
-                        placeholder="Enter page title" 
-                        class="page-title-input"
-                        maxlength="255">
-                    <div class="paragraph-container" id="editParagraphContainer">
-                        <!-- Paragraphs will be added here dynamically -->
+
+                <div class="field">
+                    <label for="pageTitle" class="visually-hidden">Title</label>
+                    <div class="counter-wrap">
+                        <input type="text" id="pageTitle" class="input title-input"
+                            placeholder="Give today a title…" maxlength="255" data-max-chars="255">
+                        <span class="char-counter" data-counter-for="pageTitle"></span>
                     </div>
-                    <button class="btn add-paragraph-btn" id="addParagraph">+ Add Paragraph</button>
-                    <button class="btn save-edit-btn" id="saveEdit">Save Changes</button>
+                </div>
+
+                <div class="section-list" id="newSectionList"></div>
+
+                <button class="btn btn-ghost btn-block add-section-btn" id="addNewParagraph">＋ Add section</button>
+
+                <div class="editor-actions">
+                    <span class="muted hint"><kbd>Ctrl</kbd> + <kbd>S</kbd> to save</span>
+                    <div class="toolbar-group">
+                        <button class="btn btn-ghost" id="discardDraft">Discard</button>
+                        <button class="btn" id="savePage">Save page</button>
+                    </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <div class="settings-content hidden" id="settingsContent">
-            <div class="settings-section">
-                <h2>Settings</h2>
-                <div class="settings-grid">
-                    <div class="settings-block">
-                        <h3>Default Theme</h3>
-                        <div class="theme-options">
-                            <div class="theme-option">
-                                <div class="theme-preview clean-white"></div>
-                                <span>Clean White</span>
-                            </div>
-                            <div class="theme-option">
-                                <div class="theme-preview calm-blue"></div>
-                                <span>Calm Blue</span>
-                            </div>
-                            <div class="theme-option">
-                                <div class="theme-preview sunset"></div>
-                                <span>Sunset</span>
-                            </div>
-                            <div class="theme-option">
-                                <div class="theme-preview dark-mode"></div>
-                                <span>Dark Mode</span>
-                            </div>
+        <!-- ================= Profile ================= -->
+        <section class="view hidden" id="profileContent" aria-label="Profile">
+            <div class="card profile-card">
+                <div class="profile-head">
+                    <button class="avatar avatar-lg" id="profileAvatar" title="Change profile picture" aria-label="Change profile picture"></button>
+                    <div>
+                        <h2 class="username"></h2>
+                        <div class="profile-avatar-actions">
+                            <button class="link-btn" id="changeAvatar">Change picture</button>
+                            <button class="link-btn danger" id="removeAvatar">Remove</button>
                         </div>
-                        <a href="#" class="browse-more">+ Browse more themes</a>
+                        <input type="file" id="avatarInput" accept="image/*" class="hidden">
                     </div>
+                </div>
 
-                    <div class="settings-block">
-                        <h3>Text Preferences</h3>
-                        <div class="text-preferences">
-                            <div class="preference-item">
-                                <label>Font Size</label>
-                                <div class="font-size-slider">
-                                    <span>A</span>
-                                    <input type="range" id="fontSize" min="12" max="24" value="16">
-                                    <span>A</span>
-                                </div>
-                            </div>
-                            <div class="preference-item">
-                                <label>Font Family</label>
-                                <select id="fontFamily">
-                                    <option value="sans-serif">Sans Serif</option>
-                                    <option value="serif">Serif</option>
-                                    <option value="monospace">Monospace</option>
-                                </select>
-                            </div>
-                            <div class="preference-item">
-                                <label>Line Spacing</label>
-                                <select id="lineSpacing">
-                                    <option value="1.5">Normal (1.5)</option>
-                                    <option value="2">Relaxed (2.0)</option>
-                                    <option value="1.2">Compact (1.2)</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
+                <div class="stat-grid" id="profileStats"></div>
 
-                    <div class="settings-block">
-                        <h3>Auto-Save & Editing</h3>
-                        <div class="editing-preferences">
-                            <div class="preference-item">
-                                <label>Show word count</label>
-                                <label class="switch">
-                                    <input type="checkbox" id="showWordCount">
-                                    <span class="slider round"></span>
-                                </label>
-                            </div>
-                            <div class="preference-item">
-                                <label>Spell check</label>
-                                <label class="switch">
-                                    <input type="checkbox" id="spellCheck">
-                                    <span class="slider round"></span>
-                                </label>
-                            </div>
-                            <div class="preference-item">
-                                <label>Auto-correct</label>
-                                <label class="switch">
-                                    <input type="checkbox" id="autoCorrect">
-                                    <span class="slider round"></span>
-                                </label>
-                            </div>
+                <div class="profile-footer">
+                    <p class="muted small">Your profile picture is stored on this device.</p>
+                    <button class="btn btn-ghost log-out">Log out</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= Settings ================= -->
+        <section class="view hidden" id="settingsContent" aria-label="Settings">
+            <div class="settings-layout">
+                <div class="settings-column">
+                    <div class="card settings-block">
+                        <h3>App appearance</h3>
+                        <div class="segmented" role="radiogroup" aria-label="App appearance">
+                            <button role="radio" data-app-theme="light">☀️ Light</button>
+                            <button role="radio" data-app-theme="dark">🌙 Dark</button>
                         </div>
                     </div>
 
-                    <div class="settings-block">
-                        <h3>Background Pattern</h3>
-                        <div class="pattern-options">
-                            <div class="pattern-option">
-                                <div class="pattern-preview none"></div>
-                                <span>None</span>
-                            </div>
-                            <div class="pattern-option">
-                                <div class="pattern-preview dots"></div>
-                                <span>Dots</span>
-                            </div>
-                            <div class="pattern-option">
-                                <div class="pattern-preview lines"></div>
-                                <span>Lines</span>
-                            </div>
+                    <div class="card settings-block">
+                        <h3>Page theme</h3>
+                        <div class="swatch-grid" id="themeOptions" role="radiogroup" aria-label="Page theme">
+                            <button class="swatch" role="radio" data-theme-name="clean-white"><span class="swatch-preview clean-white"></span>Clean White</button>
+                            <button class="swatch" role="radio" data-theme-name="calm-blue"><span class="swatch-preview calm-blue"></span>Calm Blue</button>
+                            <button class="swatch" role="radio" data-theme-name="sunset"><span class="swatch-preview sunset"></span>Sunset</button>
+                            <button class="swatch" role="radio" data-theme-name="parchment"><span class="swatch-preview parchment"></span>Parchment</button>
+                            <button class="swatch" role="radio" data-theme-name="dark-mode"><span class="swatch-preview dark-mode"></span>Midnight</button>
+                        </div>
+
+                        <h3 class="sub">Background pattern</h3>
+                        <div class="swatch-grid" id="patternOptions" role="radiogroup" aria-label="Background pattern">
+                            <button class="swatch" role="radio" data-pattern="none"><span class="swatch-preview pattern-none"></span>None</button>
+                            <button class="swatch" role="radio" data-pattern="lines"><span class="swatch-preview pattern-lines"></span>Lines</button>
+                            <button class="swatch" role="radio" data-pattern="dots"><span class="swatch-preview pattern-dots"></span>Dots</button>
                         </div>
                     </div>
+
+                    <div class="card settings-block">
+                        <h3>Text</h3>
+                        <div class="preference-item">
+                            <label for="fontSize">Font size</label>
+                            <div class="range-wrap">
+                                <input type="range" id="fontSize" min="12" max="24" step="1">
+                                <output id="fontSizeValue" for="fontSize"></output>
+                            </div>
+                        </div>
+                        <div class="preference-item">
+                            <label for="fontFamily">Font</label>
+                            <select id="fontFamily" class="select">
+                                <option value="sans-serif">Sans serif</option>
+                                <option value="serif">Serif</option>
+                                <option value="monospace">Monospace</option>
+                            </select>
+                        </div>
+                        <div class="preference-item">
+                            <label for="lineSpacing">Line spacing</label>
+                            <select id="lineSpacing" class="select">
+                                <option value="1.2">Compact</option>
+                                <option value="1.5">Normal</option>
+                                <option value="2">Relaxed</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="card settings-block">
+                        <h3>Writing</h3>
+                        <div class="preference-item">
+                            <label for="showWordCount">Show word count while writing</label>
+                            <label class="switch"><input type="checkbox" id="showWordCount"><span class="slider"></span></label>
+                        </div>
+                        <div class="preference-item">
+                            <label for="spellCheck">Spell check</label>
+                            <label class="switch"><input type="checkbox" id="spellCheck"><span class="slider"></span></label>
+                        </div>
+                    </div>
+
+                    <div class="card settings-block">
+                        <h3>Keyboard shortcuts</h3>
+                        <dl class="shortcut-list">
+                            <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt><dd>New page</dd>
+                            <dt><kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>Save page</dd>
+                            <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next page</dd>
+                            <dt><kbd>/</kbd></dt><dd>Search pages</dd>
+                            <dt><kbd>Esc</kbd></dt><dd>Close dialog</dd>
+                        </dl>
+                    </div>
+
+                    <div class="settings-actions">
+                        <span class="muted small">Changes are saved automatically.</span>
+                        <button class="btn btn-ghost" id="resetSettings">Reset to defaults</button>
+                    </div>
                 </div>
-                <div class="settings-actions">
-                    <button class="btn btn-primary" id="saveSettings">Save Changes</button>
+
+                <div class="settings-preview">
+                    <p class="muted small preview-label">Preview</p>
+                    <article class="paper paper-preview" id="settingsPreview">
+                        <div class="page-date">MONDAY, JANUARY 1</div>
+                        <h2>A quiet morning</h2>
+                        <h3 class="diary-subtitle">Gratitude</h3>
+                        <p class="diary-paragraph">The coffee was warm, the street was calm, and for a moment everything felt exactly right.</p>
+                    </article>
                 </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ================= Edit page modal ================= -->
+    <div id="editModal" class="modal hidden">
+        <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+            <div class="modal-header">
+                <h2 id="editModalTitle">Edit page</h2>
+                <button class="icon-btn close-modal" aria-label="Close">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="field">
+                    <div class="counter-wrap">
+                        <input type="text" id="editPageTitle" class="input title-input"
+                            placeholder="Page title" maxlength="255" data-max-chars="255" aria-label="Page title">
+                        <span class="char-counter" data-counter-for="editPageTitle"></span>
+                    </div>
+                </div>
+                <div class="section-list" id="editParagraphContainer"></div>
+                <button class="btn btn-ghost btn-block add-section-btn" id="addParagraph">＋ Add section</button>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost close-modal">Cancel</button>
+                <button class="btn" id="saveEdit">Save changes</button>
             </div>
         </div>
     </div>
 
     <script src="../js/dashboard.js"></script>
 </body>
-</html> 
+</html>

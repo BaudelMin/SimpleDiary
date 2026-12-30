@@ -1,188 +1,86 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <!-- <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"> -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
     <title>Create Account - Mindful Journal</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        body {
-            background-color: #0a0a0a;
-            color: #ffffff;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .signup-container {
-            width: 100%;
-            max-width: 400px;
-            padding: 2rem;
-            background-color: #1a1a1a;
-            border-radius: 10px;
-        }
-
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 2rem;
-        }
-
-        .logo-icon {
-            width: 32px;
-            height: 32px;
-            background-color: #6c5ce7;
-            border-radius: 50%;
-        }
-
-        h1 {
-            font-size: 1.5rem;
-            margin-bottom: 0.5rem;
-        }
-
-        .subtitle {
-            color: #666;
-            margin-bottom: 2rem;
-        }
-
-        .quote {
-            color: #a8a8a8;
-            font-style: italic;
-            margin: 2rem 0;
-            text-align: center;
-        }
-
-        .author {
-            color: #808080;
-            font-size: 0.9rem;
-            text-align: center;
-            margin-top: 0.5rem;
-        }
-
-        .form-group {
-            margin-bottom: 1.5rem;
-        }
-
-        .form-group label {
-            display: block;
-            margin-bottom: 0.5rem;
-            color: #fff;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 0.8rem;
-            background-color: #2a2a2a;
-            border: 1px solid #333;
-            border-radius: 5px;
-            color: #fff;
-            font-size: 1rem;
-        }
-
-        .form-group input:focus {
-            outline: none;
-            border-color: #6c5ce7;
-        }
-
-        .profile-upload {
-            width: 120px;
-            height: 120px;
-            margin: 0 auto 2rem;
-            border-radius: 50%;
-            background-color: #2a2a2a;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            overflow: hidden;
-        }
-
-        .profile-upload img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .btn {
-            width: 100%;
-            padding: 0.8rem;
-            border-radius: 5px;
-            border: none;
-            cursor: pointer;
-            font-size: 1rem;
-            background-color: #6c5ce7;
-            color: white;
-            transition: all 0.3s ease;
-        }
-
-        .btn:hover {
-            background-color: #5f4dd0;
-        }
-
-        .login-link {
-            text-align: center;
-            margin-top: 2rem;
-            color: #666;
-        }
-
-        .login-link a {
-            color: #6c5ce7;
-            text-decoration: none;
-        }
-    </style>
+    <link rel="stylesheet" href="../css/theme.css">
+    <link rel="stylesheet" href="../css/auth.css">
+    <script src="../js/ui.js"></script>
 </head>
 <body>
-    <div class="signup-container">
-        <div class="logo">
-            <div class="logo-icon"></div>
-            <span>Mindful Journal</span>
+    <aside class="auth-visual" aria-hidden="true">
+        <div class="brand"><span class="brand-mark"></span>Mindful Journal</div>
+        <figure class="auth-quote">
+            <blockquote>"The best way to predict the future is to create it."</blockquote>
+            <figcaption>— Peter Drucker</figcaption>
+        </figure>
+    </aside>
+
+    <main class="auth-main">
+        <div class="auth-topbar">
+            <button class="btn btn-ghost btn-sm" id="backHome">← Home</button>
+            <button class="icon-btn" data-theme-toggle></button>
         </div>
 
-        <h1>Create Your Account</h1>
-        <p class="subtitle">Start your journey to a mindful life.</p>
+        <div class="auth-card">
+            <h1>Create your account</h1>
+            <p class="subtitle">Start your journey to a mindful life. It takes less than a minute.</p>
 
-        <div class="quote">
-            "The best way to predict the future is to create it."
+            <div class="alert hidden" id="formError" role="alert"></div>
+
+            <form id="signupForm" novalidate>
+                <div class="avatar-picker">
+                    <button type="button" class="avatar-preview" id="avatarPreview" aria-label="Choose a profile picture">🙂</button>
+                    <div class="actions">
+                        <span class="field-label">Profile picture <span class="muted">(optional)</span></span>
+                        <button type="button" class="link-btn" id="avatarChoose">Upload image</button>
+                        <button type="button" class="link-btn danger hidden" id="avatarRemove">Remove</button>
+                    </div>
+                    <input type="file" id="avatarInput" accept="image/*" class="hidden">
+                </div>
+
+                <div class="field">
+                    <label for="username">Username</label>
+                    <input class="input" type="text" id="username" autocomplete="username"
+                        placeholder="Choose a username" maxlength="40" required autofocus>
+                    <span class="field-error" id="usernameError"></span>
+                </div>
+
+                <div class="field">
+                    <label for="password">Password</label>
+                    <div class="input-with-action">
+                        <input class="input" type="password" id="password" autocomplete="new-password"
+                            placeholder="At least 6 characters" maxlength="40" required>
+                        <button type="button" class="icon-btn" data-toggle-password="password"
+                            aria-label="Show password" title="Show password">👁</button>
+                    </div>
+                    <div class="strength" id="strengthMeter" data-level="0" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                    <span class="field-hint" id="strengthLabel">Use letters, numbers and symbols for a stronger password.</span>
+                </div>
+
+                <div class="field">
+                    <label for="confirmPassword">Confirm password</label>
+                    <div class="input-with-action">
+                        <input class="input" type="password" id="confirmPassword" autocomplete="new-password"
+                            placeholder="Type it again" maxlength="40" required>
+                        <button type="button" class="icon-btn" data-toggle-password="confirmPassword"
+                            aria-label="Show password" title="Show password">👁</button>
+                    </div>
+                    <span class="field-error" id="confirmError"></span>
+                </div>
+
+                <button type="submit" class="btn btn-block" id="signupSubmit">Create account</button>
+            </form>
+
+            <p class="auth-switch">
+                Already have an account? <a href="#" id="loginLink">Sign in</a>
+            </p>
         </div>
-
-        <form id="signupForm">
-            <div class="profile-upload" id="profileUpload">
-                <span>Upload Profile Image</span>
-            </div>
-
-            <div class="form-group">
-                <label for="username">Username</label>
-                <input type="text" id="username" required placeholder="Choose a username">
-            </div>
-
-            <div class="form-group">
-                <label for="password">Password</label>
-                <input type="password" id="password" required placeholder="Create a password">
-            </div>
-
-            <button type="submit" class="btn">Sign Up</button>
-
-            <div class="login-link">
-                Already have an account? <a href="#" id="loginLink">Login</a>
-            </div>
-        </form>
-    </div>
+    </main>
 
     <script src="../js/signup.js"></script>
-    <script>        
-        // Navigation handler
-        document.getElementById('loginLink').addEventListener('click', (e) => {
-            e.preventDefault();
-            window.api.navigate('src/html/login.html');
-        });
-    </script>
 </body>
-</html> 
+</html>

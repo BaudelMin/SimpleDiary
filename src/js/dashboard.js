@@ -1,721 +1,889 @@
-// DOM Elements
-const username = document.querySelector('.username');
-const viewPageContent = document.getElementById('viewPageContent');
-const editPageContent = document.getElementById('editPageContent');
-const currentPage = document.getElementById('currentPage');
-const prevPageBtn = document.getElementById('prevPage');
-const nextPageBtn = document.getElementById('nextPage');
-const editForm = document.querySelector('.edit-form');
-const pageSelect = document.getElementById('pageSelect');
-const editCurrentPageBtn = document.getElementById('editCurrentPage');
-const editModal = document.getElementById('editModal');
-const closeModalBtn = document.querySelector('.close-modal');
-const editPageTitle = document.getElementById('editPageTitle');
-const editParagraphContainer = document.getElementById('editParagraphContainer');
-const addParagraphBtn = document.getElementById('addParagraph');
-const saveEditBtn = document.getElementById('saveEdit');
-const addNewParagraphBtn = document.getElementById('addNewParagraph');
-const paragraphContainer = document.querySelector('.paragraph-container');
+// ================= Constants =================
 
-// Settings Elements
-const settingsContent = document.getElementById('settingsContent');
-const fontSizeSlider = document.getElementById('fontSize');
-const fontFamilySelect = document.getElementById('fontFamily');
-const lineSpacingSelect = document.getElementById('lineSpacing');
-const showWordCountToggle = document.getElementById('showWordCount');
-const spellCheckToggle = document.getElementById('spellCheck');
-const autoCorrectToggle = document.getElementById('autoCorrect');
+const MAX_SECTIONS = 4;
+const SUBTITLE_MAX = 255;
+const PARAGRAPH_MAX = 800;
+const SETTINGS_KEY = 'journalSettings';
 
-// State management
-let currentPageIndex = 0, currentPageNumber = 0, positionCount = 1;
-let pages = {};
-let min_page_number = 0, pageContent = null, currentPageId = null, pageCreateAt = null;
-let selectedTheme = 'clean-white';
-let selectedPattern = 'none';
+// Edit / delete light up automatically once the backend exposes them in preload.js
+const canUpdatePage = typeof window.api.updatePage === 'function';
+const canDeletePage = typeof window.api.deletePage === 'function';
 
-// Global UI Settings
-let uiSettingDetails = {
-    theme: {
-        name: 'clean-white',
-        colors: {
-            background: '#ffffff',
-            text: '#333333',
-            headings: '#1a1a1a',
-            subtext: '#666666'
-        }
-    },
-    pattern: {
-        type: 'none',
-        opacity: 0.1
-    },
-    text: {
-        fontSize: '16',
-        fontFamily: 'sans-serif',
-        lineSpacing: '1.5'
-    },
-    editing: {
-        showWordCount: true,
-        spellCheck: true,
-        autoCorrect: false
-    }
+const PAGE_THEMES = {
+    'clean-white': { background: '#ffffff', text: '#333333', headings: '#1a1a1a', subtext: '#6b6b6b', rule: 'rgba(0, 0, 0, 0.08)' },
+    'calm-blue': { background: '#eef3ff', text: '#2c3e50', headings: '#1a237e', subtext: '#546e7a', rule: 'rgba(26, 35, 126, 0.1)' },
+    'sunset': { background: '#fff0f5', text: '#4a4a4a', headings: '#ad1457', subtext: '#795548', rule: 'rgba(173, 20, 87, 0.1)' },
+    'parchment': { background: '#fbf3e2', text: '#3e3426', headings: '#2b2118', subtext: '#8a7556', rule: 'rgba(120, 90, 40, 0.14)' },
+    'dark-mode': { background: '#1a1f36', text: '#e6e8f0', headings: '#ffffff', subtext: '#b0bec5', rule: 'rgba(255, 255, 255, 0.08)' }
 };
 
-// Load user data
-const userData = JSON.parse(localStorage.getItem('user'));
-if (!userData) {
-    window.api.navigate('src/html/login.html');
-} else {
-    username.textContent = userData.name;
-}
+const FONT_STACKS = {
+    'sans-serif': "'Segoe UI', system-ui, sans-serif",
+    'serif': "Georgia, Cambria, 'Times New Roman', serif",
+    'monospace': "Consolas, 'Cascadia Mono', monospace"
+};
 
-const createFirstPage = () => {
-    document.querySelector('[data-page=\'edit\']').click();
-}
+const DEFAULT_SETTINGS = {
+    theme: { name: 'clean-white', colors: PAGE_THEMES['clean-white'] },
+    pattern: { type: 'none', opacity: 0.1 },
+    text: { fontSize: '16', fontFamily: 'sans-serif', lineSpacing: '1.5' },
+    editing: { showWordCount: true, spellCheck: true, autoCorrect: false }
+};
 
-// Handle sidebar navigation
-document.querySelectorAll('.sidebar-item').forEach(item => {
-    item.addEventListener('click', () => {
-        // Remove active class from all items
-        document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
-        // Add active class to clicked item
-        item.classList.add('active');
+// ================= DOM =================
 
-        // Hide all content sections
-        [viewPageContent, editPageContent, settingsContent].forEach(section => {
-            section.classList.add('hidden');
-        });
+const $ = (id) => document.getElementById(id);
 
-        // Show selected section
-        if (item.dataset.page === 'view') {
-            viewPageContent.classList.remove('hidden');
-            // loadCurrentPage();
-        } else if (item.dataset.page === 'edit') {
-            editPageContent.classList.remove('hidden');
-        } else if (item.dataset.page === 'settings') {
-            settingsContent.classList.remove('hidden');
-            loadSettings();
-        }
+const views = {
+    view: $('viewPageContent'),
+    edit: $('editPageContent'),
+    profile: $('profileContent'),
+    settings: $('settingsContent')
+};
+
+const paper = $('currentPage');
+const paperFooter = $('paperFooter');
+const pageList = $('pageList');
+const pageListPanel = $('pageListPanel');
+const pageSearch = $('pageSearch');
+const pageIndicator = $('pageIndicator');
+const prevPageBtn = $('prevPage');
+const nextPageBtn = $('nextPage');
+const editCurrentPageBtn = $('editCurrentPage');
+const deleteCurrentPageBtn = $('deleteCurrentPage');
+
+const pageTitleInput = $('pageTitle');
+const newSectionList = $('newSectionList');
+const addNewSectionBtn = $('addNewParagraph');
+const savePageBtn = $('savePage');
+const draftStatus = $('draftStatus');
+
+const editModal = $('editModal');
+const editPageTitle = $('editPageTitle');
+const editSectionList = $('editParagraphContainer');
+const addEditSectionBtn = $('addParagraph');
+const saveEditBtn = $('saveEdit');
+
+const narrowScreen = window.matchMedia('(max-width: 960px)');
+
+// ================= State =================
+
+const userData = UI.getUser();
+const draftKey = `draft:${userData?.id}`;
+
+let pages = [];            // sorted by page_number, oldest first
+let maxPageNumber = 0;
+let currentIndex = -1;
+let currentContent = [];
+let currentView = 'view';
+let searchTerm = '';
+let openRequest = 0;       // guards against out-of-order page loads
+let removedParagraphIds = [];
+let editDirty = false;
+let settings = loadSettings();
+
+// ================= Formatting =================
+
+const toDate = (value) => {
+    const date = new Date(value);
+    return isNaN(date) ? null : date;
+};
+
+const formatLongDate = (value) => toDate(value)?.toLocaleDateString(undefined, {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+}) || '';
+
+const formatShortDate = (value) => toDate(value)?.toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric'
+}) || '';
+
+const dayKey = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+const sortSections = (content) => [...content].sort((a, b) =>
+    (a.paragraph_pos ?? a.sub_title_pos ?? 0) - (b.paragraph_pos ?? b.sub_title_pos ?? 0));
+
+// ================= Navigation between views =================
+
+function showView(name) {
+    if (!views[name]) return;
+    currentView = name;
+    Object.entries(views).forEach(([key, el]) => el.classList.toggle('hidden', key !== name));
+    document.querySelectorAll('.nav-item').forEach(item => {
+        const active = item.dataset.view === name;
+        item.classList.toggle('active', active);
+        if (active) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
     });
+    pageListPanel.classList.remove('open');
+
+    if (name === 'edit') {
+        if (!newSectionList.children.length) resetEditor();
+        pageTitleInput.focus();
+    } else if (name === 'profile') {
+        renderProfile();
+    } else if (name === 'settings') {
+        renderSettingsControls();
+    }
+}
+
+document.querySelectorAll('[data-view]').forEach(el => {
+    el.addEventListener('click', () => showView(el.dataset.view));
 });
 
-const findPageIndexByNumber = (pageNumber) => {
-    for (let i = 0; i < pages.pageContent.length; i++) {
-        if (pages.pageContent[i].page_number === pageNumber) {
-            return i;
+// ================= Header & avatars =================
+
+function renderHeader() {
+    const hour = new Date().getHours();
+    $('greeting').textContent = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    $('todayLabel').textContent = formatLongDate(new Date());
+    document.querySelectorAll('.username').forEach(el => { el.textContent = userData.name; });
+
+    const stats = $('headerStats');
+    stats.innerHTML = '';
+    const chip = (html) => {
+        const el = document.createElement('span');
+        el.className = 'chip';
+        el.innerHTML = html;
+        stats.appendChild(el);
+    };
+    chip(`<strong>${pages.length}</strong> ${pages.length === 1 ? 'page' : 'pages'}`);
+    const streak = currentStreak();
+    if (streak > 0) chip(`🔥 <strong>${streak}</strong>-day streak`);
+}
+
+function renderAvatars() {
+    const image = UI.getAvatar(userData.username);
+    [$('sidebarAvatar'), $('profileAvatar')].forEach(el => {
+        el.innerHTML = '';
+        if (image) {
+            const img = document.createElement('img');
+            img.src = image;
+            img.alt = '';
+            el.appendChild(img);
+        } else {
+            el.textContent = (userData.name || '?').charAt(0);
         }
+    });
+    $('removeAvatar').classList.toggle('hidden', !image);
+}
+
+// ================= Pages: loading =================
+
+async function loadPages() {
+    const result = await window.api.pages(userData.id);
+    pages = [...(result?.pageContent || [])].sort((a, b) => a.page_number - b.page_number);
+    maxPageNumber = Math.max(result?.max_page_number || 0, ...pages.map(p => p.page_number), 0);
+    renderHeader();
+}
+
+async function openPage(index) {
+    if (index < 0 || index >= pages.length) {
+        currentIndex = -1;
+        currentContent = [];
+        renderPage();
+        return;
     }
-    return -1; // Not found
-}
+    currentIndex = index;
+    const request = ++openRequest;
+    paper.classList.add('loading');
+    updateReaderControls();
+    renderPageList();
 
-const findPageIdByNumber = (pageNumber) => {
-    const page = pages.pageContent.find(page => page.page_number === pageNumber);
-    return page ? page.page_id : null;
-}
-
-const getPageNumbers = () => {
-  return pages.pageContent.map(page => page.page_number);
-}
-
-const setSelectOptions = () => {
-    pageSelect.value = currentPageNumber;
-}
-
-// Handle page navigation
-prevPageBtn.addEventListener('click', async () => {
-    let pageNoArray = getPageNumbers();
-    if (currentPageNumber > min_page_number) {
-        currentPageNumber--;
-        while(!pageNoArray.includes(currentPageNumber)){
-            currentPageNumber--;
-        }
-        currentPageId = findPageIdByNumber(currentPageNumber);
-        currentPageIndex = findPageIndexByNumber(currentPageNumber);
-        pageContent = await window.api.getPageContent(currentPageId);
-        displayCurrentPage();
-        setSelectOptions()
+    let content = [];
+    try {
+        content = await window.api.getPageContent(pages[index].page_id) || [];
+    } catch (error) {
+        console.error('Failed to load page:', error);
+        UI.toast('Couldn\'t load this page. Please try again.', 'error');
     }
-});
-
-nextPageBtn.addEventListener('click', async () => {
-    let pageNoArray = getPageNumbers();
-    if (currentPageNumber < pages.max_page_number) {
-        currentPageNumber++;
-        while(!pageNoArray.includes(currentPageNumber)){
-            currentPageNumber--;
-        }
-        currentPageId = findPageIdByNumber(currentPageNumber);
-        currentPageIndex = findPageIndexByNumber(currentPageNumber);
-        pageContent = await window.api.getPageContent(currentPageId);
-        displayCurrentPage();
-        setSelectOptions()
-    }
-});
-
-// Handle input validation
-function handleInput(input) {
-    const maxChars = parseInt(input.dataset.maxChars);
-    
-    // Handle all input events including paste
-    input.addEventListener('input', (e) => {
-        if (input.value.length > maxChars) {
-            input.value = input.value.substring(0, maxChars);
-        }
-    });
-
-    // Handle paste event
-    input.addEventListener('paste', (e) => {
-        e.preventDefault();
-        const pastedText = (e.clipboardData || window.clipboardData).getData('text');
-        
-        // Only take what we can fit
-        const remainingSpace = maxChars - input.value.length;
-        const textToInsert = pastedText.substring(0, remainingSpace);
-        
-        // Insert at cursor position
-        const startPos = input.selectionStart;
-        const endPos = input.selectionEnd;
-        const textBefore = input.value.substring(0, startPos);
-        const textAfter = input.value.substring(endPos);
-        
-        input.value = textBefore + textToInsert + textAfter;
-        
-        // Set cursor position after inserted text
-        const newCursorPos = startPos + textToInsert.length;
-        input.setSelectionRange(newCursorPos, newCursorPos);
-    });
+    if (request !== openRequest) return;
+    currentContent = sortSections(content);
+    paper.classList.remove('loading');
+    renderPage();
 }
 
-// Update position inputs to maintain continuous numbering
-function updatePositionInputs() {
-    const sections = document.querySelectorAll('.paragraph-section');
-    sections.forEach((section, index) => {
-        const position = index + 1;
-        // Find any position input with class starting with 'position-input-'
-        const oldInput = section.querySelector('input[class^="position-input-"]');
-        if (oldInput) {
-            // Get the current class number
-            const currentClass = oldInput.className;
-            const classNumber = currentClass.split('-')[2];
-            
-            // Only update if the numbers don't match
-            if (classNumber !== position.toString()) {
-                oldInput.className = `position-input-${position}`;
-            }
-            // Always ensure value matches the class number
-            oldInput.value = position;
-            console.log('oldInput : ', oldInput, oldInput.value)
-        }
-    });
-    // Update positionCount to reflect current number of sections
-    positionCount = sections.length;
-}
+const openPageByNumber = (pageNumber) =>
+    openPage(pages.findIndex(p => p.page_number === pageNumber));
 
-// Create new paragraph section
-function createNewParagraphSection() {
-    const section = document.createElement('div');
-    section.className = 'paragraph-section';
-    const newPosition = positionCount + 1;
-    
-    section.innerHTML = `
-        <button class="btn remove-paragraph-btn">×</button>
-        <input type="text" class="subtitle-input" 
-            placeholder="Subtitle (optional)" 
-            maxlength="255" 
-            data-max-chars="255">
-        <textarea class="paragraph-input" 
-            placeholder="Enter paragraph content" 
-            maxlength="800" 
-            data-max-chars="800"></textarea>
-        <input hidden class="position-input-${newPosition}" min="1" max="4" value="${newPosition}">
-    `;
+// ================= Pages: rendering =================
 
-    // Add remove button functionality
-    section.querySelector('.remove-paragraph-btn').addEventListener('click', () => {
-        section.remove();
-        updateParagraphControls();
-        updatePositionInputs(); // Update positions after removal
-    });
+function renderPage() {
+    paper.classList.remove('loading');
+    const page = pages[currentIndex];
 
-    // Initialize input handlers
-    const subtitle = section.querySelector('.subtitle-input');
-    const paragraph = section.querySelector('.paragraph-input');
-    handleInput(subtitle);
-    handleInput(paragraph);
-
-    positionCount++;
-    return section;
-}
-
-// Update paragraph controls
-function updateParagraphControls() {
-    const paragraphCount = paragraphContainer.querySelectorAll('.paragraph-section').length;
-    addNewParagraphBtn.disabled = paragraphCount >= 4;
-    
-    // Show/hide remove buttons
-    const removeButtons = paragraphContainer.querySelectorAll('.remove-paragraph-btn');
-    removeButtons.forEach(button => {
-        button.style.display = paragraphCount > 1 ? 'block' : 'none';
-    });
-}
-
-// Handle new paragraph button
-addNewParagraphBtn.addEventListener('click', () => {
-    const paragraphCount = paragraphContainer.querySelectorAll('.paragraph-section').length;
-    if (paragraphCount < 4) {
-        const newSection = createNewParagraphSection();
-        paragraphContainer.appendChild(newSection);
-        updateParagraphControls();
-        updatePositionInputs(); // Ensure positions are correct after adding
-    }
-});
-
-// Handle new page submission
-editForm.querySelector('.save-page-btn').addEventListener('click', async () => {
-    const title = document.getElementById('pageTitle').value;
-    const paragraphContents = [];
-    
-    document.querySelectorAll('.paragraph-section').forEach((section, index) => {
-        const position = index + 1;
-        const positionInput = section.querySelector(`input[class^="position-input-"]`);
-        paragraphContents.push({
-            sub_title: section.querySelector('.subtitle-input').value,
-            paragraph: section.querySelector('.paragraph-input').value,
-            sub_title_pos: position,
-            paragraph_pos: position
-        });
-    });
-
-    if (!title.trim()) {
-        alert('Please enter a title for the page.');
+    if (!page) {
+        paper.innerHTML = `
+            <div class="empty-state">
+                <div class="emoji">📓</div>
+                <h2>Your journal is waiting</h2>
+                <p>Capture today's thoughts, big or small. Your first page is one click away.</p>
+                <button class="btn" data-action="new-page">Write your first page</button>
+            </div>`;
+        paper.querySelector('[data-action="new-page"]').addEventListener('click', () => showView('edit'));
+        paperFooter.textContent = '';
+        updateReaderControls();
+        renderPageList();
         return;
     }
 
+    let html = `<div class="page-date">${UI.escapeHtml(formatLongDate(page.create_at))}</div>`;
+    html += `<h2>${UI.escapeHtml(page.title)}</h2>`;
+    currentContent.forEach(section => {
+        if (section.sub_title) html += `<h3 class="diary-subtitle">${UI.escapeHtml(section.sub_title)}</h3>`;
+        if (section.paragraph) html += `<p class="diary-paragraph">${UI.escapeHtml(section.paragraph)}</p>`;
+    });
+    paper.innerHTML = html;
+
+    const words = currentContent.reduce((sum, s) => sum + UI.countWords(s.sub_title) + UI.countWords(s.paragraph), 0);
+    const minutes = Math.max(1, Math.round(words / 200));
+    paperFooter.textContent = `${plural(words, 'word')} · ${minutes} min read · Page ${page.page_number}`;
+
+    updateReaderControls();
+    renderPageList();
+}
+
+function updateReaderControls() {
+    const hasPage = currentIndex >= 0 && currentIndex < pages.length;
+    prevPageBtn.disabled = !hasPage || currentIndex <= 0;
+    nextPageBtn.disabled = !hasPage || currentIndex >= pages.length - 1;
+    pageIndicator.textContent = hasPage ? `${currentIndex + 1} of ${pages.length}` : 'No pages';
+
+    editCurrentPageBtn.classList.toggle('hidden', !canUpdatePage);
+    deleteCurrentPageBtn.classList.toggle('hidden', !canDeletePage);
+    editCurrentPageBtn.disabled = !hasPage;
+    deleteCurrentPageBtn.disabled = !hasPage;
+}
+
+function highlight(text, term) {
+    const safe = String(text ?? '');
+    const at = term ? safe.toLowerCase().indexOf(term.toLowerCase()) : -1;
+    if (at < 0) return UI.escapeHtml(safe);
+    return UI.escapeHtml(safe.slice(0, at))
+        + `<mark>${UI.escapeHtml(safe.slice(at, at + term.length))}</mark>`
+        + UI.escapeHtml(safe.slice(at + term.length));
+}
+
+function renderPageList() {
+    const term = searchTerm.trim();
+    const matches = pages
+        .map((page, index) => ({ page, index }))
+        .filter(({ page }) => !term || String(page.title ?? '').toLowerCase().includes(term.toLowerCase()))
+        .reverse(); // newest first
+
+    pageList.innerHTML = '';
+    if (!matches.length) {
+        const empty = document.createElement('li');
+        empty.className = 'page-list-empty';
+        empty.textContent = term ? `No pages match "${term}".` : 'No pages yet.';
+        pageList.appendChild(empty);
+        return;
+    }
+
+    matches.forEach(({ page, index }) => {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.className = 'page-list-item' + (index === currentIndex ? ' active' : '');
+        btn.dataset.index = index;
+        if (index === currentIndex) btn.setAttribute('aria-current', 'true');
+        btn.innerHTML = `
+            <span class="title">${highlight(page.title || 'Untitled', term)}</span>
+            <span class="meta">Page ${page.page_number} · ${UI.escapeHtml(formatShortDate(page.create_at))}</span>`;
+        li.appendChild(btn);
+        pageList.appendChild(li);
+    });
+}
+
+pageList.addEventListener('click', (e) => {
+    const item = e.target.closest('.page-list-item');
+    if (!item) return;
+    openPage(Number(item.dataset.index));
+    pageListPanel.classList.remove('open');
+});
+
+pageSearch.addEventListener('input', () => {
+    searchTerm = pageSearch.value;
+    renderPageList();
+});
+
+pageSearch.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        pageList.querySelector('.page-list-item')?.click();
+    } else if (e.key === 'Escape') {
+        pageSearch.value = '';
+        searchTerm = '';
+        renderPageList();
+        pageSearch.blur();
+    }
+});
+
+$('togglePageList').addEventListener('click', () => {
+    if (narrowScreen.matches) pageListPanel.classList.toggle('open');
+    else pageListPanel.classList.toggle('collapsed');
+});
+
+prevPageBtn.addEventListener('click', () => { if (currentIndex > 0) openPage(currentIndex - 1); });
+nextPageBtn.addEventListener('click', () => { if (currentIndex < pages.length - 1) openPage(currentIndex + 1); });
+
+// ================= Section cards (shared by editor + edit modal) =================
+
+function attachCounter(input, counter, max) {
+    const update = () => {
+        const length = input.value.length;
+        counter.textContent = `${length}/${max}`;
+        counter.classList.toggle('near', length >= max * 0.9 && length < max);
+        counter.classList.toggle('full', length >= max);
+    };
+    input.addEventListener('input', update);
+    update();
+    return update;
+}
+
+function createSectionCard({ subtitle = '', paragraph = '', paragraphId = null } = {}, onChange) {
+    const card = document.createElement('div');
+    card.className = 'section-card';
+    if (paragraphId != null) card.dataset.paragraphId = paragraphId;
+    card.innerHTML = `
+        <div class="section-card-head">
+            <span class="section-label"></span>
+            <button type="button" class="icon-btn remove-section" title="Remove section" aria-label="Remove section">✕</button>
+        </div>
+        <div class="counter-wrap">
+            <input type="text" class="input subtitle-input" placeholder="Subtitle (optional)"
+                maxlength="${SUBTITLE_MAX}" aria-label="Subtitle">
+        </div>
+        <div class="counter-wrap">
+            <textarea class="textarea paragraph-input" placeholder="What's on your mind?"
+                maxlength="${PARAGRAPH_MAX}" aria-label="Paragraph"></textarea>
+            <span class="char-counter"></span>
+        </div>
+        <div class="section-meta"><span class="word-count"></span></div>`;
+
+    const subtitleInput = card.querySelector('.subtitle-input');
+    const paragraphInput = card.querySelector('.paragraph-input');
+    const wordCount = card.querySelector('.word-count');
+    subtitleInput.value = subtitle;
+    paragraphInput.value = paragraph;
+    [subtitleInput, paragraphInput].forEach(input => { input.spellcheck = settings.editing.spellCheck; });
+
+    attachCounter(paragraphInput, card.querySelector('.char-counter'), PARAGRAPH_MAX);
+    const updateWords = () => { wordCount.textContent = plural(UI.countWords(paragraphInput.value), 'word'); };
+    updateWords();
+
+    paragraphInput.addEventListener('input', updateWords);
+    card.addEventListener('input', () => onChange?.());
+    return card;
+}
+
+function refreshSections(list, addButton) {
+    const cards = list.querySelectorAll('.section-card');
+    cards.forEach((card, i) => {
+        card.querySelector('.section-label').textContent = `Section ${i + 1}`;
+        card.querySelector('.remove-section').classList.toggle('hidden', cards.length <= 1);
+    });
+    addButton.disabled = cards.length >= MAX_SECTIONS;
+    addButton.textContent = cards.length >= MAX_SECTIONS
+        ? `Maximum of ${MAX_SECTIONS} sections reached`
+        : `＋ Add section (${cards.length}/${MAX_SECTIONS})`;
+}
+
+const sectionHasText = (card) =>
+    !!(card.querySelector('.subtitle-input').value.trim() || card.querySelector('.paragraph-input').value.trim());
+
+// Collects non-empty sections with continuous positions
+function collectSections(list) {
+    return [...list.querySelectorAll('.section-card')]
+        .filter(sectionHasText)
+        .map((card, i) => {
+            const section = {
+                sub_title: card.querySelector('.subtitle-input').value.trim(),
+                paragraph: card.querySelector('.paragraph-input').value.trim(),
+                sub_title_pos: i + 1,
+                paragraph_pos: i + 1
+            };
+            if (card.dataset.paragraphId) section.paragraph_id = Number(card.dataset.paragraphId);
+            return section;
+        });
+}
+
+// ================= New page editor =================
+
+const updateTitleCounter = attachCounter(pageTitleInput, document.querySelector('[data-counter-for="pageTitle"]'), 255);
+
+function addEditorSection(data) {
+    const card = createSectionCard(data, scheduleDraftSave);
+    card.querySelector('.remove-section').addEventListener('click', async () => {
+        if (sectionHasText(card) && !await UI.confirmDialog({
+            title: 'Remove this section?', message: 'Its text will be deleted.', confirmText: 'Remove', danger: true
+        })) return;
+        card.remove();
+        refreshSections(newSectionList, addNewSectionBtn);
+        scheduleDraftSave();
+    });
+    newSectionList.appendChild(card);
+    refreshSections(newSectionList, addNewSectionBtn);
+    return card;
+}
+
+function resetEditor(draft = null) {
+    pageTitleInput.value = draft?.title || '';
+    pageTitleInput.removeAttribute('aria-invalid');
+    updateTitleCounter();
+    newSectionList.innerHTML = '';
+    const sections = draft?.sections?.length ? draft.sections.slice(0, MAX_SECTIONS) : [{}];
+    sections.forEach(addEditorSection);
+    draftStatus.textContent = draft ? 'Draft restored' : '';
+}
+
+addNewSectionBtn.addEventListener('click', () => {
+    if (newSectionList.children.length >= MAX_SECTIONS) return;
+    addEditorSection().querySelector('.paragraph-input').focus();
+    scheduleDraftSave();
+});
+
+const editorHasContent = () =>
+    !!pageTitleInput.value.trim() || [...newSectionList.querySelectorAll('.section-card')].some(sectionHasText);
+
+// ---------- Drafts (kept on this device until the page is saved) ----------
+
+let draftTimer = null;
+
+function scheduleDraftSave() {
+    clearTimeout(draftTimer);
+    draftStatus.textContent = 'Saving draft…';
+    draftTimer = setTimeout(saveDraft, 600);
+}
+
+function saveDraft() {
+    try {
+        if (!editorHasContent()) {
+            localStorage.removeItem(draftKey);
+            draftStatus.textContent = '';
+            return;
+        }
+        const sections = [...newSectionList.querySelectorAll('.section-card')].map(card => ({
+            subtitle: card.querySelector('.subtitle-input').value,
+            paragraph: card.querySelector('.paragraph-input').value
+        }));
+        localStorage.setItem(draftKey, JSON.stringify({ title: pageTitleInput.value, sections }));
+        draftStatus.textContent = 'Draft saved';
+    } catch {
+        draftStatus.textContent = '';
+    }
+}
+
+function loadDraft() {
+    try { return JSON.parse(localStorage.getItem(draftKey)); } catch { return null; }
+}
+
+function clearDraft() {
+    clearTimeout(draftTimer);
+    try { localStorage.removeItem(draftKey); } catch { /* storage unavailable */ }
+    draftStatus.textContent = '';
+}
+
+pageTitleInput.addEventListener('input', () => {
+    pageTitleInput.removeAttribute('aria-invalid');
+    scheduleDraftSave();
+});
+
+$('discardDraft').addEventListener('click', async () => {
+    if (editorHasContent() && !await UI.confirmDialog({
+        title: 'Discard this page?', message: 'Everything you\'ve written here will be lost.', confirmText: 'Discard', danger: true
+    })) return;
+    clearDraft();
+    resetEditor();
+    showView('view');
+});
+
+async function saveNewPage() {
+    const title = pageTitleInput.value.trim();
+    if (!title) {
+        pageTitleInput.setAttribute('aria-invalid', 'true');
+        pageTitleInput.focus();
+        UI.toast('Please give your page a title.', 'warning');
+        return;
+    }
+    const paragraphContents = collectSections(newSectionList);
+    if (!paragraphContents.length) {
+        newSectionList.querySelector('.paragraph-input')?.focus();
+        UI.toast('Write something in at least one section before saving.', 'warning');
+        return;
+    }
+
+    const now = new Date().toISOString();
     const page = {
         title,
         paragraphContents,
         user_id: userData.id,
-        create_at: new Date().toISOString(),
-        update_at: new Date().toISOString(),
-        page_number: (pages.max_page_number) ? pages.max_page_number + 1 : 1
+        create_at: now,
+        update_at: now,
+        page_number: maxPageNumber + 1
     };
-    console.log('Page:', page);
-    let result = await window.api.savePage(page);
-    // Clear form
-    clearEditForm();
-});
 
-// Populate page select dropdown
-function populatePageSelect() {
-    pageSelect.innerHTML = '';
-    pages.pageContent.forEach((page, index) => {
-        const option = document.createElement('option');
-        option.value = page.page_number;
-        option.textContent = `Page ${page.page_number}`;
-        if (option.value === currentPageNumber) {
-            option.selected = true;
-        }
-        pageSelect.appendChild(option);
-    });
+    UI.setLoading(savePageBtn, true);
+    try {
+        await window.api.savePage(page);
+        clearDraft();
+        resetEditor();
+        await loadPages();
+        showView('view');
+        await openPageByNumber(page.page_number);
+        UI.toast('Page saved.', 'success');
+    } catch (error) {
+        console.error('Failed to save page:', error);
+        UI.toast('Couldn\'t save your page. Your draft is still here — please try again.', 'error', 5000);
+    }
+    UI.setLoading(savePageBtn, false);
 }
 
-// Handle page select change
-pageSelect.addEventListener('change', async (e) => {
-    currentPageNumber = parseInt(e.target.value);
-    currentPageId = findPageIdByNumber(currentPageNumber);
-    currentPageIndex = findPageIndexByNumber(currentPageNumber);
-    pageContent = await window.api.getPageContent(currentPageId);
-    displayCurrentPage();
+savePageBtn.addEventListener('click', saveNewPage);
+
+// ================= Edit page modal =================
+
+const updateEditTitleCounter = attachCounter(editPageTitle, document.querySelector('[data-counter-for="editPageTitle"]'), 255);
+editPageTitle.addEventListener('input', () => {
+    editDirty = true;
+    editPageTitle.removeAttribute('aria-invalid');
 });
 
-// Create paragraph section for edit modal
-function createParagraphSection(subtitle = '', content = '') {
-    const section = document.createElement('div');
-    section.className = 'paragraph-section';
-    section.innerHTML = `
-        <input type="text" class="subtitle-input" 
-            placeholder="Subtitle (optional)" 
-            maxlength="255" 
-            data-max-chars="255" 
-            value="${subtitle}">
-        <textarea class="paragraph-input" 
-            placeholder="Enter paragraph content" 
-            maxlength="800" 
-            data-max-chars="800">${content}</textarea>
-        <button class="btn remove-paragraph-btn">Remove</button>
-    `;
-    
-    section.querySelector('.remove-paragraph-btn').addEventListener('click', () => {
-        section.remove();
+function addModalSection(data) {
+    const card = createSectionCard(data, () => { editDirty = true; });
+    card.querySelector('.remove-section').addEventListener('click', () => {
+        if (card.dataset.paragraphId) removedParagraphIds.push(Number(card.dataset.paragraphId));
+        card.remove();
+        editDirty = true;
+        refreshSections(editSectionList, addEditSectionBtn);
     });
-
-    // Initialize input handlers
-    const subtitleInput = section.querySelector('.subtitle-input');
-    const paragraphInput = section.querySelector('.paragraph-input');
-    handleInput(subtitleInput);
-    handleInput(paragraphInput);
-
-    return section;
+    editSectionList.appendChild(card);
+    refreshSections(editSectionList, addEditSectionBtn);
+    return card;
 }
 
-// Handle edit button click
-editCurrentPageBtn.addEventListener('click', () => {
-    const currentPageData = pages.pageContent[currentPageIndex];
-    if (currentPageData === null || currentPageData === undefined) { return; }
-    editPageTitle.value = currentPageData.title;
-    
-    // Clear existing paragraphs
-    editParagraphContainer.innerHTML = '';
-    
-    // Add current paragraphs
-    pageContent.forEach(section => {
-        const paragraphSection = createParagraphSection(section.sub_title || '', section.paragraph || '');
-        editParagraphContainer.appendChild(paragraphSection);
-    });
-    
-    // Disable add paragraph button if there are 4 or more paragraphs
-    addParagraphBtn.disabled = pageContent.length >= 4;
-    
+function openEditModal() {
+    const page = pages[currentIndex];
+    if (!page || !canUpdatePage) return;
+    editPageTitle.value = page.title || '';
+    editPageTitle.removeAttribute('aria-invalid');
+    updateEditTitleCounter();
+    editSectionList.innerHTML = '';
+    removedParagraphIds = [];
+    const sections = currentContent.length ? currentContent : [{}];
+    sections.forEach(s => addModalSection({
+        subtitle: s.sub_title || '', paragraph: s.paragraph || '', paragraphId: s.paragraph_id ?? null
+    }));
+    editDirty = false;
     editModal.classList.remove('hidden');
-});
+    editPageTitle.focus();
+}
 
-// Handle add paragraph button
-addParagraphBtn.addEventListener('click', () => {
-    const newSection = createParagraphSection();
-    editParagraphContainer.appendChild(newSection);
-    
-    // Disable add paragraph button if there are now 4 paragraphs
-    const currentParagraphs = editParagraphContainer.querySelectorAll('.paragraph-section');
-    addParagraphBtn.disabled = currentParagraphs.length >= 4;
-});
-
-// Handle close modal
-closeModalBtn.addEventListener('click', () => {
+async function closeEditModal(force = false) {
+    if (!force && editDirty && !await UI.confirmDialog({
+        title: 'Discard your changes?', message: 'Your edits to this page haven\'t been saved.', confirmText: 'Discard', danger: true
+    })) return;
     editModal.classList.add('hidden');
-});
+    editDirty = false;
+}
 
-// Handle save edit
-saveEditBtn.addEventListener('click', async () => {
-    const title = editPageTitle.value;
-    const paragraphContents = [];
-    
-    editParagraphContainer.querySelectorAll('.paragraph-section').forEach(section => {
-        let position = section.querySelector('.position-input').value
-        paragraphContents.push({
-            sub_title: section.querySelector('.subtitle-input').value,
-            paragraph: section.querySelector('.paragraph-input').value,
-            sub_title_pos: position,
-            paragraph_pos: position,
-        });
-    });
-
-    if (!title.trim()) {
-        alert('Please enter a title for the page.');
+async function saveEditedPage() {
+    const page = pages[currentIndex];
+    const title = editPageTitle.value.trim();
+    if (!page) return;
+    if (!title) {
+        editPageTitle.setAttribute('aria-invalid', 'true');
+        editPageTitle.focus();
+        UI.toast('Please give your page a title.', 'warning');
         return;
     }
+
+    // Sections that were emptied out count as removed
+    editSectionList.querySelectorAll('.section-card').forEach(card => {
+        if (card.dataset.paragraphId && !sectionHasText(card)) removedParagraphIds.push(Number(card.dataset.paragraphId));
+    });
 
     const updatedPage = {
-        page_id: currentPageId,
+        page_id: page.page_id,
         title,
-        paragraphContents,
         user_id: userData.id,
-        page_number: currentPageNumber,
-        create_at: pages.pageContent[currentPageIndex].create_at,
-        update_at: new Date().toISOString()
+        page_number: page.page_number,
+        create_at: page.create_at,
+        update_at: new Date().toISOString(),
+        paragraphContents: collectSections(editSectionList),
+        removedParagraphIds: [...new Set(removedParagraphIds)]
     };
-    console.log('Updated Page:', updatedPage);
 
-    // Send to main process to update in database
-    // await window.api.updatePage(updatedPage);
-    
-    // Refresh the page content
-    // pageContent = await window.api.getPageContent(currentPageId);
-    // displayCurrentPage();
-    
-    // Close the modal
-    editModal.classList.add('hidden');
-    positionCount = 1
-});
-
-// Display current page
-function displayCurrentPage() {
-    if ((pages.pageContent.length === 0) || pageContent === null) {
-        currentPage.innerHTML = `
-            <div class="empty-state">
-                <p>No pages available.</p>
-                <button class="btn create-first-page-btn">
-                    Create Your First Page ✨
-                </button>
-            </div>`;
-
-        currentPage.querySelector('.create-first-page-btn').addEventListener('click', () => {
-            createFirstPage();
-        });
-        prevPageBtn.disabled = true;
-        nextPageBtn.disabled = true;
-        return;
+    UI.setLoading(saveEditBtn, true);
+    try {
+        const result = await window.api.updatePage(updatedPage);
+        if (result && result.status === false) throw new Error(result.message);
+        await closeEditModal(true);
+        await loadPages();
+        await openPageByNumber(page.page_number);
+        UI.toast('Changes saved.', 'success');
+    } catch (error) {
+        console.error('Failed to update page:', error);
+        UI.toast('Couldn\'t save your changes. Please try again.', 'error', 5000);
     }
-
-    // Format the date
-    const formattedDate = new Date(pageCreateAt).toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric'
-    }).toUpperCase();
-
-    let pageHtml = `<div class="page-date">${formattedDate}</div>`;
-    pageHtml += `<h2>${pages.pageContent[currentPageIndex].title}</h2>`;
-    
-    // Sort content by position
-    const sortedContent = [...pageContent].sort((a, b) => a.sub_title_pos - b.sub_title_pos);
-    
-    // Create content based on positions
-    sortedContent.forEach(content => {
-        if (content.sub_title) {
-            pageHtml += `<h3 class="diary-subtitle">${content.sub_title}</h3>`;
-        }
-        if (content.paragraph) {
-            pageHtml += `<p class="diary-paragraph">${content.paragraph}</p>`;
-        }
-    });
-
-    currentPage.innerHTML = pageHtml;
-    
-    // Apply current settings to the page
-    applySettings();
-    
-    // Update navigation buttons and page select
-    prevPageBtn.disabled = currentPageIndex === 0;
-    nextPageBtn.disabled = currentPageIndex === pages.pageContent.length - 1;
+    UI.setLoading(saveEditBtn, false);
 }
 
-// Clear edit form
-function clearEditForm() {
-    document.getElementById('pageTitle').value = '';
-    paragraphContainer.innerHTML = '';
-    
-    // Add one initial paragraph section
-    const initialSection = createNewParagraphSection();
-    paragraphContainer.appendChild(initialSection);
-    updateParagraphControls();
-    positionCount = 1; // Reset position count
-}
+editCurrentPageBtn.addEventListener('click', openEditModal);
+saveEditBtn.addEventListener('click', saveEditedPage);
+addEditSectionBtn.addEventListener('click', () => {
+    if (editSectionList.children.length >= MAX_SECTIONS) return;
+    addModalSection().querySelector('.paragraph-input').focus();
+    editDirty = true;
+});
+editModal.querySelectorAll('.close-modal').forEach(btn => btn.addEventListener('click', () => closeEditModal()));
+editModal.addEventListener('click', (e) => { if (e.target === editModal) closeEditModal(); });
 
-// Handle logout
-document.querySelector('.log-out').addEventListener('click', () => {
-    localStorage.removeItem('user');
-    window.api.navigate('index.html');
-}); 
+// ================= Delete page =================
 
-document.addEventListener('DOMContentLoaded', async () => {
-    pages = await window.api.pages(userData.id);
-    min_page_number = pages.max_page_number;
-    for (let i = 0; i < pages.pageContent.length; i++) {
-        min_page_number = Math.min(min_page_number, pages.pageContent[i].page_number);
-    }
-    for (let i = 0; i < pages.pageContent.length; i++) {
-        if (pages.pageContent[i].page_number === min_page_number) {
-            currentPageId = pages.pageContent[i].page_id;
-            currentPageIndex = i;
-            pageCreateAt = pages.pageContent[i].create_at;
-            currentPageNumber = pages.pageContent[i].page_number;
-            break;
-        }
-    }
-    pageContent = await window.api.getPageContent(currentPageId);
-    displayCurrentPage();
-    populatePageSelect();
-
-    // Initialize input handlers for existing inputs
-    document.querySelectorAll('input[data-max-chars], textarea[data-max-chars]').forEach(input => {
-        handleInput(input);
+deleteCurrentPageBtn.addEventListener('click', async () => {
+    const page = pages[currentIndex];
+    if (!page || !canDeletePage) return;
+    const confirmed = await UI.confirmDialog({
+        title: 'Delete this page?',
+        message: `"${page.title}" will be permanently deleted. This can't be undone.`,
+        confirmText: 'Delete page',
+        danger: true
     });
+    if (!confirmed) return;
+
+    try {
+        const result = await window.api.deletePage(page.page_id, userData.id);
+        if (result && result.status === false) throw new Error(result.message);
+        const nextIndex = Math.min(currentIndex, pages.length - 2);
+        await loadPages();
+        await openPage(nextIndex);
+        UI.toast('Page deleted.', 'success');
+    } catch (error) {
+        console.error('Failed to delete page:', error);
+        UI.toast('Couldn\'t delete this page. Please try again.', 'error');
+    }
 });
 
-// Settings Management
+// ================= Profile =================
+
+function currentStreak() {
+    const days = new Set(pages.map(p => toDate(p.create_at)).filter(Boolean).map(dayKey));
+    const cursor = new Date();
+    if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1); // today not written yet is fine
+    let streak = 0;
+    while (days.has(dayKey(cursor))) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+}
+
+function renderProfile() {
+    const dates = pages.map(p => toDate(p.create_at)).filter(Boolean).sort((a, b) => a - b);
+    const daysJournaled = new Set(dates.map(dayKey)).size;
+    const stats = [
+        { value: pages.length, label: 'Pages written' },
+        { value: daysJournaled, label: 'Days journaled' },
+        { value: `${currentStreak()} 🔥`, label: 'Current streak (days)' },
+        { value: dates.length ? formatShortDate(dates[0]) : '—', label: 'First entry' },
+        { value: dates.length ? formatShortDate(dates[dates.length - 1]) : '—', label: 'Latest entry' }
+    ];
+    $('profileStats').innerHTML = stats.map(s => `
+        <div class="stat">
+            <div class="value">${UI.escapeHtml(s.value)}</div>
+            <div class="label">${UI.escapeHtml(s.label)}</div>
+        </div>`).join('');
+    renderAvatars();
+}
+
+const avatarInput = $('avatarInput');
+[$('profileAvatar'), $('changeAvatar')].forEach(el => el.addEventListener('click', () => avatarInput.click()));
+
+avatarInput.addEventListener('change', async () => {
+    const file = avatarInput.files[0];
+    avatarInput.value = '';
+    if (!file) return;
+    try {
+        UI.setAvatar(userData.username, await UI.resizeImage(file));
+        renderAvatars();
+        UI.toast('Profile picture updated.', 'success');
+    } catch (error) {
+        UI.toast(error.message, 'error');
+    }
+});
+
+$('removeAvatar').addEventListener('click', () => {
+    UI.setAvatar(userData.username, null);
+    renderAvatars();
+});
+
+// ================= Settings =================
+
 function loadSettings() {
-    const savedSettings = JSON.parse(localStorage.getItem('journalSettings'));
-    if (savedSettings) {
-        uiSettingDetails = savedSettings;
-    }
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch { /* ignore */ }
+    const merged = {
+        theme: { ...DEFAULT_SETTINGS.theme, ...saved?.theme },
+        pattern: { ...DEFAULT_SETTINGS.pattern, ...saved?.pattern },
+        text: { ...DEFAULT_SETTINGS.text, ...saved?.text },
+        editing: { ...DEFAULT_SETTINGS.editing, ...saved?.editing }
+    };
+    if (!PAGE_THEMES[merged.theme.name]) merged.theme.name = DEFAULT_SETTINGS.theme.name;
+    merged.theme.colors = PAGE_THEMES[merged.theme.name];
+    return merged;
+}
 
-    // Apply settings to controls
-    fontSizeSlider.value = uiSettingDetails.text.fontSize;
-    fontFamilySelect.value = uiSettingDetails.text.fontFamily;
-    lineSpacingSelect.value = uiSettingDetails.text.lineSpacing;
-    showWordCountToggle.checked = uiSettingDetails.editing.showWordCount;
-    spellCheckToggle.checked = uiSettingDetails.editing.spellCheck;
-    autoCorrectToggle.checked = uiSettingDetails.editing.autoCorrect;
-    selectedTheme = uiSettingDetails.theme.name;
-    selectedPattern = uiSettingDetails.pattern.type;
-
-    // Apply settings to page
+function persistSettings() {
+    settings.theme.colors = PAGE_THEMES[settings.theme.name];
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* storage unavailable */ }
     applySettings();
 }
 
-function saveSettings() {
-    // Update global settings object
-    uiSettingDetails = {
-        theme: {
-            name: selectedTheme,
-            colors: getThemeColors(selectedTheme)
-        },
-        pattern: {
-            type: selectedPattern,
-            opacity: 0.1
-        },
-        text: {
-            fontSize: fontSizeSlider.value,
-            fontFamily: fontFamilySelect.value,
-            lineSpacing: lineSpacingSelect.value
-        },
-        editing: {
-            showWordCount: showWordCountToggle.checked,
-            spellCheck: spellCheckToggle.checked,
-            autoCorrect: autoCorrectToggle.checked
-        }
-    };
-
-    // Save to localStorage
-    localStorage.setItem('journalSettings', JSON.stringify(uiSettingDetails));
-    
-    // Apply settings
-    applySettings();
-}
-
-function getThemeColors(themeName) {
-    const themeColors = {
-        'clean-white': {
-            background: '#ffffff',
-            text: '#333333',
-            headings: '#1a1a1a',
-            subtext: '#666666'
-        },
-        'calm-blue': {
-            background: '#f0f4ff',
-            text: '#2c3e50',
-            headings: '#1a237e',
-            subtext: '#546e7a'
-        },
-        'sunset': {
-            background: '#fff0f5',
-            text: '#4a4a4a',
-            headings: '#ad1457',
-            subtext: '#795548'
-        },
-        'dark-mode': {
-            background: '#1a1f36',
-            text: '#ffffff',
-            headings: '#e0e0e0',
-            subtext: '#b0bec5'
-        }
-    };
-    return themeColors[themeName] || themeColors['clean-white'];
+function applyPaperSettings(el) {
+    const colors = PAGE_THEMES[settings.theme.name];
+    el.style.setProperty('--page-bg', colors.background);
+    el.style.setProperty('--page-text', colors.text);
+    el.style.setProperty('--page-heading', colors.headings);
+    el.style.setProperty('--page-subtext', colors.subtext);
+    el.style.setProperty('--page-rule', colors.rule);
+    el.style.setProperty('--page-font', FONT_STACKS[settings.text.fontFamily] || FONT_STACKS['sans-serif']);
+    el.style.setProperty('--page-font-size', `${settings.text.fontSize}px`);
+    el.style.setProperty('--page-line', settings.text.lineSpacing);
+    el.classList.remove('pattern-none', 'pattern-lines', 'pattern-dots');
+    el.classList.add(`pattern-${settings.pattern.type}`);
 }
 
 function applySettings() {
-    const currentPage = document.getElementById('currentPage');
-    const pageDate = currentPage.querySelector('.page-date');
-    const pageTitle = currentPage.querySelector('h2');
-    const subtitles = currentPage.querySelectorAll('.diary-subtitle');
-    const paragraphs = currentPage.querySelectorAll('.diary-paragraph');
-    
-    // Apply theme colors
-    currentPage.style.backgroundColor = uiSettingDetails.theme.colors.background;
-    currentPage.style.color = uiSettingDetails.theme.colors.text;
-    
-    if (pageDate) pageDate.style.color = uiSettingDetails.theme.colors.subtext;
-    if (pageTitle) pageTitle.style.color = uiSettingDetails.theme.colors.headings;
-    
-    subtitles.forEach(subtitle => {
-        subtitle.style.color = uiSettingDetails.theme.colors.headings;
-    });
-    
-    paragraphs.forEach(paragraph => {
-        paragraph.style.color = uiSettingDetails.theme.colors.text;
-    });
-
-    // Apply text settings
-    currentPage.style.fontSize = `${uiSettingDetails.text.fontSize}px`;
-    currentPage.style.fontFamily = uiSettingDetails.text.fontFamily;
-    currentPage.style.lineHeight = uiSettingDetails.text.lineSpacing;
-
-    // Apply pattern
-    let patternStyle = '';
-    if (uiSettingDetails.pattern.type === 'dots') {
-        patternStyle = `radial-gradient(${uiSettingDetails.theme.colors.text} 1px, transparent 1px)`;
-        currentPage.style.backgroundImage = patternStyle;
-        currentPage.style.backgroundSize = '20px 20px';
-    } else if (uiSettingDetails.pattern.type === 'lines') {
-        patternStyle = `linear-gradient(${uiSettingDetails.theme.colors.text} 1px, transparent 1px)`;
-        currentPage.style.backgroundImage = patternStyle;
-        currentPage.style.backgroundSize = '100% 2rem';
-        currentPage.style.backgroundPosition = '0 1.2rem';
-    } else {
-        currentPage.style.backgroundImage = 'none';
-    }
-
-    // Apply editing settings
-    document.querySelectorAll('textarea, input[type="text"]').forEach(input => {
-        input.spellcheck = uiSettingDetails.editing.spellCheck;
+    applyPaperSettings(paper);
+    applyPaperSettings($('settingsPreview'));
+    document.body.classList.toggle('hide-word-count', !settings.editing.showWordCount);
+    document.querySelectorAll('.input, .textarea').forEach(input => {
+        input.spellcheck = settings.editing.spellCheck;
     });
 }
 
-// Settings Event Listeners
-document.getElementById('saveSettings').addEventListener('click', () => {
-    saveSettings();
-    
-    // Show success message
-    const successMessage = document.createElement('div');
-    successMessage.className = 'success-message';
-    successMessage.textContent = 'Settings saved successfully!';
-    document.querySelector('.settings-actions').prepend(successMessage);
-    
-    // Navigate to View Page after 1 second
-    setTimeout(() => {
-        // Hide settings section
-        settingsContent.classList.add('hidden');
-        
-        // Show view page section
-        viewPageContent.classList.remove('hidden');
-        
-        // Update sidebar active state
-        document.querySelectorAll('.sidebar-item').forEach(item => {
-            item.classList.remove('active');
-        });
-        document.querySelector('[data-page="view"]').classList.add('active');
-    }, 1000);
+function renderSettingsControls() {
+    document.querySelectorAll('[data-theme-name]').forEach(btn =>
+        btn.setAttribute('aria-checked', btn.dataset.themeName === settings.theme.name));
+    document.querySelectorAll('[data-pattern]').forEach(btn =>
+        btn.setAttribute('aria-checked', btn.dataset.pattern === settings.pattern.type));
+    document.querySelectorAll('[data-app-theme]').forEach(btn =>
+        btn.setAttribute('aria-checked', btn.dataset.appTheme === UI.getTheme()));
+    $('fontSize').value = settings.text.fontSize;
+    $('fontSizeValue').textContent = `${settings.text.fontSize}px`;
+    $('fontFamily').value = settings.text.fontFamily;
+    $('lineSpacing').value = settings.text.lineSpacing;
+    $('showWordCount').checked = settings.editing.showWordCount;
+    $('spellCheck').checked = settings.editing.spellCheck;
+}
+
+document.querySelectorAll('[data-theme-name]').forEach(btn => btn.addEventListener('click', () => {
+    settings.theme.name = btn.dataset.themeName;
+    persistSettings();
+    renderSettingsControls();
+}));
+
+document.querySelectorAll('[data-pattern]').forEach(btn => btn.addEventListener('click', () => {
+    settings.pattern.type = btn.dataset.pattern;
+    persistSettings();
+    renderSettingsControls();
+}));
+
+document.querySelectorAll('[data-app-theme]').forEach(btn => btn.addEventListener('click', () => {
+    UI.setTheme(btn.dataset.appTheme);
+}));
+UI.onThemeChange(renderSettingsControls);
+
+$('fontSize').addEventListener('input', (e) => {
+    settings.text.fontSize = e.target.value;
+    $('fontSizeValue').textContent = `${e.target.value}px`;
+    persistSettings();
 });
 
-// Theme and Pattern Selection
-document.querySelectorAll('.theme-option').forEach(option => {
-    option.addEventListener('click', () => {
-        document.querySelectorAll('.theme-preview').forEach(preview => {
-            preview.classList.remove('selected');
-        });
-        option.querySelector('.theme-preview').classList.add('selected');
-        selectedTheme = option.querySelector('.theme-preview').classList[1];
-        saveSettings();
-    });
+$('fontFamily').addEventListener('change', (e) => { settings.text.fontFamily = e.target.value; persistSettings(); });
+$('lineSpacing').addEventListener('change', (e) => { settings.text.lineSpacing = e.target.value; persistSettings(); });
+$('showWordCount').addEventListener('change', (e) => { settings.editing.showWordCount = e.target.checked; persistSettings(); });
+$('spellCheck').addEventListener('change', (e) => { settings.editing.spellCheck = e.target.checked; persistSettings(); });
+
+$('resetSettings').addEventListener('click', async () => {
+    if (!await UI.confirmDialog({
+        title: 'Reset settings?', message: 'Page theme, pattern and text preferences will go back to their defaults.', confirmText: 'Reset'
+    })) return;
+    settings = structuredClone(DEFAULT_SETTINGS);
+    persistSettings();
+    renderSettingsControls();
+    UI.toast('Settings reset to defaults.', 'success');
 });
 
-document.querySelectorAll('.pattern-option').forEach(option => {
-    option.addEventListener('click', () => {
-        document.querySelectorAll('.pattern-preview').forEach(preview => {
-            preview.classList.remove('selected');
-        });
-        option.querySelector('.pattern-preview').classList.add('selected');
-        selectedPattern = option.querySelector('.pattern-preview').classList[1];
-        saveSettings();
-    });
+// ================= Log out =================
+
+document.querySelectorAll('.log-out').forEach(btn => btn.addEventListener('click', () => {
+    UI.clearUser();
+    window.api.navigate('index.html');
+}));
+
+// ================= Keyboard shortcuts =================
+
+const isTyping = (el) => el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+
+document.addEventListener('keydown', (e) => {
+    const modalOpen = !editModal.classList.contains('hidden');
+    const ctrl = e.ctrlKey || e.metaKey;
+
+    if (ctrl && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (modalOpen) saveEditedPage();
+        else if (currentView === 'edit') saveNewPage();
+        return;
+    }
+    if (ctrl && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        if (!modalOpen) showView('edit');
+        return;
+    }
+    if (e.key === 'Escape' && modalOpen && !document.querySelector('.modal:not(#editModal)')) {
+        closeEditModal();
+        return;
+    }
+    if (modalOpen || isTyping(document.activeElement) || ctrl || e.altKey) return;
+
+    if (currentView === 'view' && e.key === 'ArrowLeft') prevPageBtn.click();
+    if (currentView === 'view' && e.key === 'ArrowRight') nextPageBtn.click();
+    if (e.key === '/') {
+        e.preventDefault();
+        showView('view');
+        if (narrowScreen.matches) pageListPanel.classList.add('open');
+        else pageListPanel.classList.remove('collapsed');
+        pageSearch.focus();
+    }
 });
 
-// Settings Control Event Listeners
-fontSizeSlider.addEventListener('input', () => {
-    const currentPage = document.getElementById('currentPage');
-    currentPage.style.fontSize = `${fontSizeSlider.value}px`;
-});
+// ================= Init =================
 
-[fontFamilySelect, lineSpacingSelect, showWordCountToggle, spellCheckToggle, autoCorrectToggle].forEach(control => {
-    control.addEventListener('change', saveSettings);
-});
+async function init() {
+    if (!userData || userData.id == null) {
+        UI.clearUser();
+        window.api.navigate('src/html/login.html');
+        return;
+    }
+
+    UI.bindThemeToggles();
+    applySettings();
+    renderHeader();
+    renderAvatars();
+    paper.classList.add('loading');
+
+    const draft = loadDraft();
+    resetEditor(draft);
+
+    try {
+        await loadPages();
+        await openPage(pages.length - 1); // open the most recent page
+    } catch (error) {
+        console.error('Failed to load pages:', error);
+        renderPage();
+        UI.toast('Couldn\'t load your pages. Please restart the app.', 'error', 6000);
+    }
+}
+
+init();
